@@ -19,6 +19,9 @@ button{width:100%;padding:14px;margin-top:8px;border:0;border-radius:10px;font:6
 button:disabled{opacity:.4}
 .bar{height:18px;background:var(--panel);border-radius:9px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--ok)}
+#mon{background:var(--ok)}
+body.warn{background:#6b4a00}
+body.danger{background:#8b1218}
 </style>
 </head>
 <body>
@@ -29,6 +32,8 @@ button:disabled{opacity:.4}
 <p id="msg" aria-live="polite">撳「開啟鏡頭」開始。</p>
 <button id="start">開啟鏡頭</button>
 <button id="cal" disabled>開始校準</button>
+<button id="mon" disabled>開始監測</button>
+<p id="state" role="status">未監測</p>
 <p>眼睛開合度：<b id="pct">未校準</b></p>
 <div class="bar"><i id="fill"></i></div>
 </main>
@@ -39,6 +44,9 @@ const $=id=>document.getElementById(id);
 const v=$("v"),c=$("c"),g=c.getContext("2d");
 // 每隻眼 6 點：左角、上1、上2、右角、下2、下1
 const EYES=[[33,160,158,133,153,144],[362,385,387,263,373,380]];
+// 可調整：開合度界線 (0-1) 同持續時間 (毫秒)
+const HALF=0.5,SHUT=0.2,HALF_MS=2000,SHUT_MS=1200,LOST_MS=3000,AWAKE_MS=1500;
+let monitoring=false,level=0,smooth=1,halfAt=0,shutAt=0,lostAt=0,okAt=0,lastBeep=0,lastTalk=0,frameAt=0,lock;
 let landmarker,ear=null,samples=null,profile=null,audio,last=-1;
 try{profile=JSON.parse(localStorage.getItem("eyeProfile"))}catch{}
 
@@ -54,9 +62,43 @@ function eyeRatio(lm,ids){
   return (d(1,5)+d(2,4))/(2*d(0,3));
 }
 
+function siren(times,freq){
+  for(let i=0;i<times;i++){
+    const o=audio.createOscillator(),a=audio.createGain(),t=audio.currentTime+i*.3;
+    o.type="square";o.frequency.value=freq;a.gain.value=.8;
+    o.connect(a).connect(audio.destination);o.start(t);o.stop(t+.2);
+  }
+}
+function show(l,text){level=l;document.body.className=["","warn","danger"][l];$("state").textContent=text}
+function alarm(l,text,talk){
+  const now=performance.now(),up=l>level;
+  show(l,text);
+  if(up||now-lastBeep>(l===2?1500:6000)){lastBeep=now;siren(l===2?5:2,l===2?1200:700)}
+  if(up||now-lastTalk>6000){lastTalk=now;setTimeout(()=>{if(monitoring&&level)say(talk)},l===2?1500:700)}
+}
+function check(n){
+  const now=performance.now();
+  if(n===null){
+    halfAt=shutAt=okAt=0;lostAt||=now;
+    if(now-lostAt>LOST_MS)alarm(Math.max(level,1),"搵唔到塊面","我見唔到你塊面，請望住前面。");
+    return;
+  }
+  lostAt=0;
+  smooth=smooth*.5+n*.5;
+  halfAt=smooth<=HALF?halfAt||now:0;
+  shutAt=smooth<=SHUT?shutAt||now:0;
+  okAt=smooth>HALF+.1?okAt||now:0;
+  if(shutAt&&now-shutAt>=SHUT_MS)alarm(2,"危險：眼睛合埋咗","醒呀！即刻搵安全地方停車休息！");
+  else if(halfAt&&now-halfAt>=HALF_MS)alarm(Math.max(level,1),"注意：眼睛半合","你好似好眼瞓，同我講下嘢，搵地方唞下啦。");
+  else if(!level||(okAt&&now-okAt>=AWAKE_MS))show(0,"監測緊：清醒");
+}
+setInterval(()=>{if(monitoring&&performance.now()-frameAt>3000)alarm(1,"鏡頭停咗","鏡頭停咗，監測唔到。")},1000);
+async function keepAwake(){try{lock=await navigator.wakeLock.request("screen")}catch{}}
+document.addEventListener("visibilitychange",()=>{if(monitoring&&!document.hidden){audio.resume();keepAwake();v.play()}});
+
 function loop(){
   if(v.currentTime!==last){
-    last=v.currentTime;
+    last=v.currentTime;frameAt=performance.now();
     const lm=landmarker.detectForVideo(v,performance.now()).faceLandmarks[0];
     g.clearRect(0,0,c.width,c.height);
     if(lm){
@@ -66,11 +108,12 @@ function loop(){
       samples?.push(ear);
     }else ear=null;
     if(profile){
-      if(ear===null){$("pct").textContent="搵唔到塊面";$("fill").style.width=0}
+      if(ear===null){$("pct").textContent="搵唔到塊面";$("fill").style.width=0;if(monitoring)check(null)}
       else{
         const n=Math.max(0,Math.min(1,(ear-profile.closed)/(profile.open-profile.closed)));
         $("pct").textContent=Math.round(n*100)+"%";
         $("fill").style.width=n*100+"%";
+        if(monitoring)check(n);
       }
     }
   }
@@ -89,6 +132,7 @@ $("start").onclick=async()=>{
     const files=await FilesetResolver.forVisionTasks(CDN+"/wasm");
     landmarker=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL},runningMode:"VIDEO",numFaces:1});
     $("cal").disabled=false;
+    $("mon").disabled=!profile;
     say(profile?"已載入你上次嘅校準，亦可以重新校準。":"準備好，撳開始校準。");
     loop();
   }catch(e){
@@ -104,7 +148,7 @@ async function record(ms){
 }
 
 $("cal").onclick=async()=>{
-  $("cal").disabled=true;
+  $("cal").disabled=true;$("mon").disabled=true;audio.resume();
   try{
     say("第一部分：自然咁擘大眼望住前面，聽到嗶聲先停。");
     await wait(5000);
@@ -118,7 +162,17 @@ $("cal").onclick=async()=>{
     try{localStorage.setItem("eyeProfile",JSON.stringify(profile))}catch{}
     say("校準完成。試下慢慢合眼，睇下百分比。");
   }catch(e){say(e.message)}
-  $("cal").disabled=false;
+  $("cal").disabled=false;$("mon").disabled=!profile;
+};
+
+$("mon").onclick=()=>{
+  monitoring=!monitoring;
+  $("mon").textContent=monitoring?"停止監測":"開始監測";
+  $("cal").disabled=monitoring;
+  halfAt=shutAt=lostAt=okAt=0;smooth=1;frameAt=performance.now();
+  show(0,monitoring?"監測緊：清醒":"未監測");
+  if(monitoring){audio.resume();siren(1,700);say("開始監測，一路順風。");keepAwake()}
+  else{speechSynthesis?.cancel();lock?.release()}
 };
 </script>
 </body>
