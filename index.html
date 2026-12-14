@@ -1,276 +1,56 @@
 <!doctype html>
 <html lang="zh-HK">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>防瞌睡助理：眼部校準</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2b"><title>Driver Safety AI 2.0</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-:root{--bg:#0f1c2e;--panel:#1a2b44;--text:#eef3fa;--mute:#a9bbd3;--amber:#ffb52e;--ok:#5fd3a0}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,"PingFang HK","Noto Sans HK",sans-serif}
-main{max-width:480px;margin:auto;padding:20px}
-h1{font-size:1.5rem;margin:0 0 8px}
-p{color:var(--mute);margin:8px 0}
-.cam{position:relative;background:#000;border-radius:12px;overflow:hidden;transform:scaleX(-1)}
-video,canvas{display:block;width:100%}
-canvas{position:absolute;inset:0;height:100%}
-#msg{min-height:3.2em;color:var(--text);font-size:1.15rem}
-button{width:100%;padding:14px;margin-top:8px;border:0;border-radius:10px;font:600 1.05rem system-ui;background:var(--amber);color:#1b1200}
-button:disabled{opacity:.4}
-.bar{height:18px;background:var(--panel);border-radius:9px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--ok)}
-#mon{background:var(--ok)}
-body.warn{background:#6b4a00}
-body.danger{background:#8b1218}
-#map{height:52vh;border-radius:12px;isolation:isolate}
-#q{width:100%;padding:12px;margin-top:8px;border:0;border-radius:10px;font-size:17px}
-#turn{font-size:1.25rem;font-weight:600;min-height:2em}
-.cam.mini{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:8px;width:76px;z-index:2000;border:2px solid var(--ok)}
-body.drive #map{height:66vh}
-body.drive #turn{background:#1668ff;color:#fff;border-radius:12px;padding:10px 90px 10px 14px;font-size:1.5rem}
-#hud{display:flex;justify-content:space-between;font-size:1.3rem;font-weight:700;padding:8px 2px}
-#rep{background:#ff7a45}
-</style>
-</head>
-<body>
-<main>
-<div id="turn" role="status">輸入目的地開始導航</div>
-<div id="map"></div>
-<div id="hud"><span id="spd">– km/h</span><span id="left">– km</span><span id="eta">到達 --:--</span></div>
-<button id="rep">⚠️ 記低前面路況位置</button>
-<input id="q" placeholder="目的地（例如：沙田新城市廣場）" enterkeyhint="search">
-<button id="go">開始導航</button>
-<h1>眼部監測</h1>
-<p>請泊好車先做。手機放喺平時揸車嘅位置，光線要夠，面向鏡頭。</p>
-<div class="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
-<p id="msg" aria-live="polite">撳「開啟鏡頭」開始。</p>
-<button id="start">開啟鏡頭</button>
-<button id="cal" disabled>開始校準</button>
-<button id="mon" disabled>開始監測</button>
-<p id="state" role="status">未監測</p>
-<p>眼睛開合度：<b id="pct">未校準</b></p>
-<div class="bar"><i id="fill"></i></div>
+:root{color-scheme:dark;--bg:#101b2b;--panel:#1a2a40;--muted:#a9bbd0;--text:#f3f7fc;--accent:#ffc247;--green:#54d6a0;--red:#ff626b;--blue:#65a8ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"PingFang HK",sans-serif}main{max-width:760px;margin:auto;padding:16px;padding-bottom:40px}h1{font-size:1.55rem;margin:4px 0}h2{font-size:1.1rem;margin:0 0 10px}.sub{color:var(--muted);margin:4px 0 16px}.panel{background:var(--panel);border:1px solid #2b405c;border-radius:15px;padding:14px;margin:12px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.metric{background:#101e31;border-radius:10px;padding:10px;min-width:100px}.metric b{display:block;font-size:1.35rem}.metric small,.muted{color:var(--muted)}button,input,select{font:inherit;border-radius:10px;border:1px solid #3b5270;padding:12px;background:#0f1d30;color:var(--text)}button{background:var(--accent);color:#211800;font-weight:700;border:0;cursor:pointer}button.secondary{background:#29415f;color:var(--text);border:1px solid #47617e}button.danger{background:#8e2831;color:white}button:disabled{opacity:.45;cursor:not-allowed}.full{width:100%;margin-top:8px}.cam{position:relative;background:#000;border-radius:12px;overflow:hidden;max-width:440px;margin:auto}.cam video{width:100%;display:block;transform:scaleX(-1)}.cam canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);pointer-events:none}.status{padding:10px;border-radius:10px;background:#102239;margin:8px 0}.status.warn{background:#664b12}.status.bad{background:#701f29}.bar{height:12px;background:#34465c;border-radius:9px;overflow:hidden}.bar>i{display:block;height:100%;width:0;background:var(--green)}#map{height:360px;border-radius:12px;overflow:hidden}.hidden{display:none}.pill{display:inline-block;border-radius:99px;background:#2b405c;padding:3px 9px;font-size:.8rem;color:#dce8f7}.fine{font-size:.85rem;color:var(--muted)}label{display:block;margin:7px 0 4px}input{width:100%}.warning{border-left:4px solid var(--accent);padding-left:10px}.footer{font-size:.8rem;color:var(--muted);margin-top:18px}
+</style></head>
+<body><main>
+<header><span class="pill">測試版 · 2.0</span><h1>Driver Safety AI</h1><p class="sub">AI 疲勞監測 · GPS 導航 · 道路事故記錄</p></header>
+<section class="panel"><h2>駕駛安全狀態</h2><div id="safety" class="status">尚未開始監測</div><div class="row"><div class="metric"><small>PERCLOS（近 60 秒）</small><b id="perclos">--%</b></div><div class="metric"><small>眼睛開合</small><b id="ear">--</b></div><div class="metric"><small>頭部姿勢</small><b id="pose">--</b></div></div><p class="fine">PERCLOS 為近 60 秒眼睛閉合樣本比例；需先校準。頭部姿勢為前端近似估算，並非醫療或認證級偵測。</p></section>
+<section class="panel"><h2>AI 眼部及頭部監測</h2><p class="fine">請只在車輛停妥時設定及校準。鏡頭影像在此版本只於裝置本機分析，不會上傳。</p><div class="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div><div class="row"><button id="camera">開啟鏡頭</button><button id="calibrate" class="secondary" disabled>開始校準</button></div><button id="monitor" class="full" disabled>開始疲勞監測</button><button id="stopCamera" class="full secondary" disabled>停止鏡頭</button><p id="aiMessage" class="fine" aria-live="polite">尚未載入 AI 模型。</p></section>
+<section class="panel"><h2>GPS 語音導航</h2><label for="destination">目的地</label><input id="destination" placeholder="輸入地址或地點，例如 Manchester Piccadilly"><div class="row"><button id="navigate">搜尋路線</button><button id="recenter" class="secondary">定位我</button></div><div id="navStatus" class="status">等待 GPS 定位</div><div class="row"><div class="metric"><small>速度</small><b id="speed">-- km/h</b></div><div class="metric"><small>剩餘距離</small><b id="distance">--</b></div><div class="metric"><small>預計到達</small><b id="eta">--:--</b></div></div><div id="map"></div><p class="fine">路線及地點搜尋使用 OpenStreetMap、Nominatim、OSRM 公共服務；公共服務不提供商業 SLA。</p></section>
+<section class="panel"><h2>道路事故共享（本機示範）</h2><p class="fine">可記錄目前 GPS 位置及事故類型。此測試版只儲存在本機瀏覽器，未有連接雲端，因此其他用戶看不到。</p><label for="incidentType">路況類型</label><select id="incidentType"><option>交通意外</option><option>道路工程</option><option>道路障礙</option><option>封路</option><option>其他危險</option></select><button id="report" class="full">記錄目前位置</button><div id="reports" class="fine">暫無記錄</div><button id="clearReports" class="secondary full">清除本機記錄</button></section>
+<section class="panel"><h2>測試及安全提示</h2><p class="warning">本版本只供原型測試，不能作為防止事故的唯一依據。疲勞偵測可能漏報或誤報。感到疲倦時，請在安全地點停車休息；切勿邊駕駛邊操作手機。</p><p class="fine">跨平台路線：先以此網頁原型驗證功能，再以 React Native / Expo 或原生 Swift、Kotlin 重建鏡頭、背景執行、推播及雲端同步。正式商業化前需進行道路測試、私隱影響評估及安全驗證。</p></section>
+<p class="footer">Driver Safety AI 2.0 · Prototype build</p>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">
-const CDN="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const MODEL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const $=id=>document.getElementById(id);
-const v=$("v"),c=$("c"),g=c.getContext("2d");
-// 每隻眼 6 點：左角、上1、上2、右角、下2、下1
+const $=id=>document.getElementById(id);const video=$('video'),canvas=$('overlay'),ctx=canvas.getContext('2d');
+const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+let stream=null,landmarker=null,raf=0,profile=null,monitoring=false,lastVideoTime=-1,closedSamples=[],frameSamples=[],lastAlert=0,closedSince=0,downSince=0,location=null,watchId=null,destination=null,routeLine=null,routeSteps=[],stepIndex=0,lastSpokenStep=-1,routeCoords=[];let map=null,userMarker=null,destMarker=null,incidentMarkers=[];
+const say=(msg)=>{if(!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='zh-HK';speechSynthesis.speak(u)};
+function setSafety(msg,level=''){const el=$('safety');el.textContent=msg;el.className='status '+level}
+function eyeRatio(lm,ids){const p=ids.map(i=>({x:lm[i].x*video.videoWidth,y:lm[i].y*video.videoHeight}));const d=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y);return (d(1,5)+d(2,4))/(2*d(0,3))}
 const EYES=[[33,160,158,133,153,144],[362,385,387,263,373,380]];
-// 可調整：開合度界線 (0-1) 同持續時間 (毫秒)
-const HALF=0.5,SHUT=0.2,HALF_MS=2000,SHUT_MS=1200,LOST_MS=3000,AWAKE_MS=1500;
-let monitoring=false,level=0,smooth=1,halfAt=0,shutAt=0,lostAt=0,okAt=0,lastBeep=0,lastTalk=0,frameAt=0,lock;
-let landmarker,ear=null,samples=null,profile=null,audio,last=-1;
-try{profile=JSON.parse(localStorage.getItem("eyeProfile"))}catch{}
-
-const say=t=>{$("msg").textContent=t;
-  if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="zh-HK";speechSynthesis.speak(u)}};
-const beep=()=>{const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.4)};
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const median=a=>[...a].sort((x,y)=>x-y)[Math.floor(a.length/2)];
-
-function eyeRatio(lm,ids){
-  const p=ids.map(i=>({x:lm[i].x*v.videoWidth,y:lm[i].y*v.videoHeight}));
-  const d=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y);
-  return (d(1,5)+d(2,4))/(2*d(0,3));
-}
-
-function siren(times,freq){
-  for(let i=0;i<times;i++){
-    const o=audio.createOscillator(),a=audio.createGain(),t=audio.currentTime+i*.3;
-    o.type="square";o.frequency.value=freq;a.gain.value=.8;
-    o.connect(a).connect(audio.destination);o.start(t);o.stop(t+.2);
-  }
-}
-function show(l,text){level=l;document.body.className=["","warn","danger"][l];$("state").textContent=text}
-function alarm(l,text,talk){
-  const now=performance.now(),up=l>level;
-  show(l,text);
-  if(up||now-lastBeep>(l===2?1500:6000)){lastBeep=now;siren(l===2?5:2,l===2?1200:700)}
-  if(up||now-lastTalk>6000){lastTalk=now;setTimeout(()=>{if(monitoring&&level)say(talk)},l===2?1500:700)}
-}
-function check(n){
-  const now=performance.now();
-  if(n===null){
-    halfAt=shutAt=okAt=0;lostAt||=now;
-    if(now-lostAt>LOST_MS)alarm(Math.max(level,1),"搵唔到塊面","我見唔到你塊面，請望住前面。");
-    return;
-  }
-  lostAt=0;
-  smooth=smooth*.5+n*.5;
-  halfAt=smooth<=HALF?halfAt||now:0;
-  shutAt=smooth<=SHUT?shutAt||now:0;
-  okAt=smooth>HALF+.1?okAt||now:0;
-  if(shutAt&&now-shutAt>=SHUT_MS)alarm(2,"危險：眼睛合埋咗","醒呀！即刻搵安全地方停車休息！");
-  else if(halfAt&&now-halfAt>=HALF_MS)alarm(Math.max(level,1),"注意：眼睛半合","你好似好眼瞓，同我講下嘢，搵地方唞下啦。");
-  else if(!level||(okAt&&now-okAt>=AWAKE_MS))show(0,"監測緊：清醒");
-}
-setInterval(()=>{if(monitoring&&performance.now()-frameAt>3000)alarm(1,"鏡頭停咗","鏡頭停咗，監測唔到。")},1000);
-async function keepAwake(){try{lock=await navigator.wakeLock.request("screen")}catch{}}
-document.addEventListener("visibilitychange",()=>{if(monitoring&&!document.hidden){audio.resume();keepAwake();v.play()}});
-
-function loop(){
-  if(v.currentTime!==last){
-    last=v.currentTime;frameAt=performance.now();
-    const lm=landmarker.detectForVideo(v,performance.now()).faceLandmarks[0];
-    g.clearRect(0,0,c.width,c.height);
-    if(lm){
-      g.fillStyle="#ffb52e";
-      EYES.flat().forEach(i=>{g.beginPath();g.arc(lm[i].x*c.width,lm[i].y*c.height,2.5,0,7);g.fill()});
-      ear=(eyeRatio(lm,EYES[0])+eyeRatio(lm,EYES[1]))/2;
-      samples?.push(ear);
-    }else ear=null;
-    if(profile){
-      if(ear===null){$("pct").textContent="搵唔到塊面";$("fill").style.width=0;if(monitoring)check(null)}
-      else{
-        const n=Math.max(0,Math.min(1,(ear-profile.closed)/(profile.open-profile.closed)));
-        $("pct").textContent=Math.round(n*100)+"%";
-        $("fill").style.width=n*100+"%";
-        if(monitoring)check(n);
-      }
-    }
-  }
-  requestAnimationFrame(loop);
-}
-
-// ---- 地圖導航 ----
-const map=L.map("map").setView([22.32,114.17],12);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(map);
-let here=null,me=null,line=null,steps=[],idx=0,dest=null,near=false,closest=1e9,routedAt=0;
-const turnText=t=>{const m=t.maneuver,dir={left:"左轉",right:"右轉","slight left":"靠左","slight right":"靠右","sharp left":"急左轉","sharp right":"急右轉",uturn:"掉頭",straight:"直行"}[m.modifier]||"直行";
-  const what=m.type==="arrive"?"到達目的地":/roundabout|rotary/.test(m.type)?"入迴旋處，第"+(m.exit||1)+"個出口":dir;
-  return what+(t.name?"（"+t.name+"）":"")};
-const speakNav=t=>{if(!level)say(t)};
-async function route(){
-  routedAt=Date.now();
-  const r=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${here.lng},${here.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`)).json();
-  if(r.code!=="Ok")throw new Error("搵唔到路線");
-  drawRoute(r.routes,0);
-  const best=r.routes[0];
-  speakNav(`全程${(best.distance/1000).toFixed(1)}公里，大約${Math.ceil(best.duration/60)}分鐘。`);
-}
-let alts=[];
-function drawRoute(routes,pick){
-  alts.forEach(a=>a.remove());
-  alts=routes.map((x,i)=>i===pick?null:L.geoJSON(x.geometry,{style:{color:"#778",weight:8,opacity:.7}}).addTo(map).on("click",()=>{drawRoute(routes,i);say("已轉用另一條路線")})).filter(Boolean);
-  const best=routes[pick];
-  line?.remove();line=L.geoJSON(best.geometry,{style:{color:"#1668ff",weight:7}}).addTo(map);
-  line.pts=best.geometry.coordinates.map(p=>L.latLng(p[1],p[0]));
-  steps=best.legs[0].steps;idx=Math.min(1,steps.length-1);near=false;closest=1e9;
-  document.body.classList.add("drive");scrollTo(0,0);map.invalidateSize();
-}
-let reports=[];try{reports=JSON.parse(localStorage.getItem("reports"))||[]}catch{}
-reports=reports.filter(r=>Date.now()-r.t<7200000);
-const mark=r=>L.marker([r.lat,r.lng],{icon:L.divIcon({html:"⚠️",className:"",iconSize:[24,24]})}).addTo(map);
-reports.forEach(mark);
-$("rep").onclick=()=>{
-  if(!here)return;
-  const r={lat:here.lat,lng:here.lng,t:Date.now(),told:true};reports.push(r);mark(r);
-  try{localStorage.setItem("reports",JSON.stringify(reports))}catch{}
-  say("已記低");
-};
-function offBy(){
-  const z=map.getZoom(),p=map.project(here,z),pts=line.pts.map(x=>map.project(x,z));
-  let d=1e9;for(let i=1;i<pts.length;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(p,pts[i-1],pts[i]));
-  return d*40075016*Math.cos(here.lat*Math.PI/180)/(256*2**z);
-}
-function guide(){
-  for(const r of reports){const x=here.distanceTo([r.lat,r.lng]);
-    if(x>500)r.told=false;else if(x<200&&!r.told){r.told=true;speakNav("前面有你記低嘅路況，小心")}}
-  if(!steps.length)return;
-  const t=steps[idx],p=t.maneuver.location,d=here.distanceTo([p[1],p[0]]);
-  $("turn").textContent=`${Math.round(d)} 米後 ${turnText(t)}`;
-  if(!near&&d<250){near=true;speakNav(`前面${Math.round(d/10)*10}米，${turnText(t)}`)}
-  const rest=steps.slice(idx),m=d+rest.reduce((a,x)=>a+x.distance,0),sec=d/10+rest.reduce((a,x)=>a+x.duration,0);
-  $("left").textContent=(m/1000).toFixed(1)+" km";
-  $("eta").textContent="到達 "+new Date(Date.now()+sec*1000).toLocaleTimeString("zh-HK",{hour:"2-digit",minute:"2-digit",hour12:false});
-  const arrow={left:"⬅️",right:"➡️","slight left":"↖️","slight right":"↗️","sharp left":"⬅️","sharp right":"➡️",uturn:"↩️"}[t.maneuver.modifier]||"⬆️";
-  $("turn").textContent=arrow+" "+$("turn").textContent;
-  closest=Math.min(closest,d);
-  if(closest<50&&(d<20||d>closest+20)){
-    if(idx<steps.length-1){idx++;near=false;closest=1e9}
-    else{steps=[];$("turn").textContent="已到達目的地";speakNav("已到達目的地")}
-  }else if(Date.now()-routedAt>20000&&offBy()>80)route().catch(()=>{});
-}
-navigator.geolocation.watchPosition(g=>{
-  const first=!here;here=L.latLng(g.coords.latitude,g.coords.longitude);
-  me=me?me.setLatLng(here):L.circleMarker(here,{radius:9,color:"#fff",fillColor:"#1668ff",fillOpacity:1}).addTo(map);
-  if(first||steps.length)map.setView(here,first?16:map.getZoom());
-  const v=g.coords.speed;$("spd").textContent=v>=0&&v!==null?Math.round(v*3.6)+" km/h":"– km/h";
-  guide();
-},()=>{$("turn").textContent="攞唔到位置，請允許定位權限"},{enableHighAccuracy:true});
-$("go").onclick=async()=>{
-  const q=$("q").value.trim();
-  if(!q)return;
-  if(!here){$("turn").textContent="等緊 GPS 定位，請稍後再撳";return}
-  $("turn").textContent="搵緊路線…";$("q").blur();say("搵緊路線");keepAwake();
-  try{
-    const f=await (await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-HK&viewbox="+[here.lng-.5,here.lat+.5,here.lng+.5,here.lat-.5]+"&q="+encodeURIComponent(q))).json();
-    if(!f[0])throw new Error("搵唔到地點，試下打完整名或者英文");
-    dest={lat:+f[0].lat,lng:+f[0].lon};
-    await route();guide();
-  }catch(e){$("turn").textContent=e.message}
-};
-document.querySelector(".cam").onclick=e=>e.currentTarget.classList.toggle("mini");
-
-$("start").onclick=async()=>{
-  $("start").disabled=true;
-  audio=new AudioContext();
-  try{
-    $("msg").textContent="載入緊，請等一陣…";
-    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640},audio:false});
-    await v.play();
-    c.width=v.videoWidth;c.height=v.videoHeight;
-    const {FaceLandmarker,FilesetResolver}=await import(CDN+"/vision_bundle.mjs");
-    const files=await FilesetResolver.forVisionTasks(CDN+"/wasm");
-    landmarker=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL},runningMode:"VIDEO",numFaces:1});
-    $("cal").disabled=false;
-    $("mon").disabled=!profile;
-    say(profile?"已載入你上次嘅校準，亦可以重新校準。":"準備好，撳開始校準。");
-    loop();
-  }catch(e){
-    $("msg").textContent="開唔到："+e.message+"。請用 https 網址開啟、允許鏡頭權限，再重新整理頁面。";
-  }
-};
-
-async function record(ms){
-  samples=[];await wait(ms);
-  const s=samples;samples=null;
-  if(s.length<15)throw new Error("偵測唔到塊面，請調整位置同光線再試");
-  return median(s);
-}
-
-$("cal").onclick=async()=>{
-  $("cal").disabled=true;$("mon").disabled=true;audio.resume();
-  try{
-    say("第一部分：自然咁擘大眼望住前面，聽到嗶聲先停。");
-    await wait(5000);
-    const open=await record(5000);beep();
-    await wait(800);
-    say("第二部分：合埋雙眼，聽到嗶聲先好擘開。");
-    await wait(5000);
-    const closed=await record(3000);beep();
-    if(closed>open*0.65)throw new Error("開眼同合眼分別太細，請再試一次");
-    profile={open,closed};
-    try{localStorage.setItem("eyeProfile",JSON.stringify(profile))}catch{}
-    say("校準完成。試下慢慢合眼，睇下百分比。");
-  }catch(e){say(e.message)}
-  $("cal").disabled=false;$("mon").disabled=!profile;
-};
-
-$("mon").onclick=()=>{
-  monitoring=!monitoring;
-  $("mon").textContent=monitoring?"停止監測":"開始監測";
-  $("cal").disabled=monitoring;
-  halfAt=shutAt=lostAt=okAt=0;smooth=1;frameAt=performance.now();
-  show(0,monitoring?"監測緊：清醒":"未監測");
-  document.querySelector(".cam").classList.toggle("mini",monitoring);
-  if(monitoring){audio.resume();siren(1,700);say("開始監測，一路順風。");keepAwake()}
-  else{speechSynthesis?.cancel();lock?.release()}
-};
-</script>
-</body>
-</html>
+function poseEstimate(lm){const left=lm[33],right=lm[263],nose=lm[1],eyeMid=(left.x+right.x)/2;const yaw=(nose.x-eyeMid)/Math.max(.001,right.x-left.x);const eyeY=(left.y+right.y)/2;const pitch=nose.y-eyeY;return {yaw,pitch}}
+function alertDriver(message,kind='warn'){const now=Date.now();setSafety(message,kind==='danger'?'bad':'warn');if(now-lastAlert>7000){lastAlert=now;say(message)}}
+function updateMetrics(ear,pose){$('ear').textContent=ear.toFixed(2);const normalized=profile?Math.max(0,Math.min(1,(ear-profile.closed)/(profile.open-profile.closed))):null;const closed=normalized!==null&&normalized<0.22;const now=Date.now();frameSamples.push({t:now,closed});frameSamples=frameSamples.filter(x=>now-x.t<=60000);let closedMs=0,totalMs=0;for(let i=0;i<frameSamples.length;i++){const a=frameSamples[i],b=frameSamples[i+1];const dt=Math.max(0,Math.min(250,(b?b.t:now)-a.t));totalMs+=dt;if(a.closed)closedMs+=dt}const perclos=totalMs?closedMs/totalMs*100:0;$('perclos').textContent=profile?perclos.toFixed(0)+'%':'--%';$('pose').textContent=`${Math.abs(pose.yaw)>.22?'偏左/右':Math.abs(pose.pitch)>.17?'低頭':'正前'}`;
+if(!monitoring)return;if(closed)closedSince=closedSince||now;else closedSince=0;const headDown=pose.pitch>.17;downSince=headDown?(downSince||now):0;
+if(closedSince&&now-closedSince>1800)alertDriver('警告：眼睛持續閉合，請安全停車休息','danger');else if(perclos>20&&frameSamples.length>20)alertDriver('注意：近一分鐘眼睛閉合比例偏高，請找安全地方休息');else if(downSince&&now-downSince>2200)alertDriver('注意：偵測到頭部持續向下，請保持清醒');else if(!closed&&!headDown)setSafety('監測中：暫未發現明顯疲勞訊號');}
+async function runLoop(){if(!stream||!landmarker)return;if(video.readyState>=2&&video.currentTime!==lastVideoTime){lastVideoTime=video.currentTime;try{const result=landmarker.detectForVideo(video,performance.now());ctx.clearRect(0,0,canvas.width,canvas.height);const lm=result.faceLandmarks?.[0];if(lm){ctx.fillStyle='#ffc247';for(const i of EYES.flat()){ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,3,0,Math.PI*2);ctx.fill()}const ear=(eyeRatio(lm,EYES[0])+eyeRatio(lm,EYES[1]))/2;const pose=poseEstimate(lm);if(profile)updateMetrics(ear,pose);else $('ear').textContent=ear.toFixed(2);$('aiMessage').textContent='已偵測到人臉；請完成校準。'}else{$('aiMessage').textContent='未偵測到人臉，請調整鏡頭及光線。';if(monitoring)alertDriver('鏡頭未能偵測到面部，請在安全情況下檢查鏡頭');}}catch(e){console.error(e);$('aiMessage').textContent='AI 分析發生錯誤：'+e.message;stopMonitoring();}}
+raf=requestAnimationFrame(runLoop)}
+async function startCamera(){try{if(!window.isSecureContext)throw new Error('鏡頭需要 HTTPS 網址或 localhost');if(!navigator.mediaDevices?.getUserMedia)throw new Error('此瀏覽器不支援鏡頭存取');$('camera').disabled=true;$('aiMessage').textContent='正在開啟鏡頭及載入 AI 模型…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});video.srcObject=stream;await video.play();canvas.width=video.videoWidth;canvas.height=video.videoHeight;const {FaceLandmarker,FilesetResolver}=await import(CDN+'/vision_bundle.mjs');const files=await FilesetResolver.forVisionTasks(CDN+'/wasm');landmarker=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:'GPU'},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:false});$('calibrate').disabled=false;$('stopCamera').disabled=false;$('aiMessage').textContent='鏡頭及 AI 已準備好。請先校準。';runLoop();}catch(e){$('aiMessage').textContent='無法啟動：'+e.message;$('camera').disabled=false;stopCamera(false)}}
+function stopMonitoring(){monitoring=false;$('monitor').textContent='開始疲勞監測';$('monitor').classList.remove('danger');closedSince=downSince=0;setSafety('監測已停止')}
+function stopCamera(resetButton=true){stopMonitoring();if(raf)cancelAnimationFrame(raf);raf=0;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;landmarker=null;ctx.clearRect(0,0,canvas.width,canvas.height);$('calibrate').disabled=true;$('monitor').disabled=true;$('stopCamera').disabled=true;if(resetButton)$('camera').disabled=false;$('aiMessage').textContent='鏡頭已停止。'}
+$('camera').onclick=startCamera;$('stopCamera').onclick=()=>stopCamera();
+$('calibrate').onclick=async()=>{if(!stream)return;$('calibrate').disabled=true;$('monitor').disabled=true;try{say('第一步，保持自然睜眼望前方五秒');await new Promise(r=>setTimeout(r,5000));const openVals=[];for(let i=0;i<45;i++){if(video.readyState>=2){const lm=landmarker.detectForVideo(video,performance.now()).faceLandmarks?.[0];if(lm)openVals.push((eyeRatio(lm,EYES[0])+eyeRatio(lm,EYES[1]))/2)}await new Promise(r=>setTimeout(r,100))}say('第二步，安全停妥後自然合眼三秒');await new Promise(r=>setTimeout(r,3000));const closeVals=[];for(let i=0;i<25;i++){const lm=landmarker.detectForVideo(video,performance.now()).faceLandmarks?.[0];if(lm)closeVals.push((eyeRatio(lm,EYES[0])+eyeRatio(lm,EYES[1]))/2);await new Promise(r=>setTimeout(r,100))}if(openVals.length<15||closeVals.length<10)throw new Error('有效樣本不足，請改善光線及面部位置後重試');const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;profile={open:avg(openVals),closed:avg(closeVals)};if(profile.open-profile.closed<.04)throw new Error('開眼及合眼數值差異不足，請重新校準');$('aiMessage').textContent='校準完成。開眼 '+profile.open.toFixed(2)+'；閉眼 '+profile.closed.toFixed(2);$('monitor').disabled=false;say('校準完成');}catch(e){$('aiMessage').textContent='校準失敗：'+e.message}finally{$('calibrate').disabled=false}};
+$('monitor').onclick=()=>{if(!profile)return;monitoring=!monitoring;$('monitor').textContent=monitoring?'停止疲勞監測':'開始疲勞監測';frameSamples=[];closedSince=downSince=0;setSafety(monitoring?'監測中：請保持鏡頭可見':'監測已停止');if(monitoring)say('疲勞監測已開始');else speechSynthesis?.cancel()};
+// Map / GPS
+if(window.L){map=L.map('map').setView([53.48,-2.24],6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map)}
+function startGPS(){if(!navigator.geolocation){$('navStatus').textContent='瀏覽器不支援定位';return}if(watchId!==null)return;watchId=navigator.geolocation.watchPosition(pos=>{location={lat:pos.coords.latitude,lng:pos.coords.longitude,speed:pos.coords.speed,accuracy:pos.coords.accuracy};if(!map)return;if(!userMarker)userMarker=L.circleMarker([location.lat,location.lng],{radius:8,color:'#fff',fillColor:'#287cff',fillOpacity:1}).addTo(map);else userMarker.setLatLng([location.lat,location.lng]);$('speed').textContent=location.speed==null?'-- km/h':Math.round(location.speed*3.6)+' km/h';if(!destination)map.setView([location.lat,location.lng],15);if(routeSteps.length)updateNavigation();},err=>{$('navStatus').textContent='定位失敗：'+err.message},{enableHighAccuracy:true,maximumAge:3000,timeout:15000})}
+startGPS();
+$('recenter').onclick=()=>{if(location)map.setView([location.lat,location.lng],16);else $('navStatus').textContent='仍在等待 GPS 定位'};
+function speakInstruction(step){const m=step.maneuver||{};const dir={left:'左轉',right:'右轉','slight left':'靠左','slight right':'靠右','sharp left':'急左轉','sharp right':'急右轉',uturn:'掉頭'}[m.modifier]||'直行';const phrase=m.type==='arrive'?'即將到達目的地':/roundabout|rotary/.test(m.type)?'進入迴旋處':dir;return phrase+(step.name?'，'+step.name:'')}
+async function buildRoute(){if(!location)throw new Error('尚未取得 GPS 位置');const q=$('destination').value.trim();if(!q)throw new Error('請輸入目的地');$('navStatus').textContent='正在搜尋目的地…';const geo=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-HK&q='+encodeURIComponent(q));if(!geo.ok)throw new Error('地點搜尋服務暫時不可用');const places=await geo.json();if(!places.length)throw new Error('找不到目的地');destination={lat:+places[0].lat,lng:+places[0].lon};$('navStatus').textContent='正在計算路線…';const url=`https://router.project-osrm.org/route/v1/driving/${location.lng},${location.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&steps=true&alternatives=false`;const response=await fetch(url);if(!response.ok)throw new Error('路線服務暫時不可用');const data=await response.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error('無法計算路線');const r=data.routes[0];if(routeLine)routeLine.remove();routeLine=L.geoJSON(r.geometry,{style:{color:'#398cff',weight:7}}).addTo(map);routeSteps=r.legs[0].steps;stepIndex=0;lastSpokenStep=-1;routeCoords=r.geometry.coordinates;if(destMarker)destMarker.remove();destMarker=L.marker([destination.lat,destination.lng]).addTo(map).bindPopup('目的地');map.fitBounds(routeLine.getBounds(),{padding:[25,25]});$('distance').textContent=(r.distance/1000).toFixed(1)+' km';$('eta').textContent=Math.ceil(r.duration/60)+' 分鐘';$('navStatus').textContent=`路線已準備：${(r.distance/1000).toFixed(1)} 公里，約 ${Math.ceil(r.duration/60)} 分鐘。開始行車前設定好導航。`;if(routeSteps[0])say('路線已準備。'+speakInstruction(routeSteps[Math.min(1,routeSteps.length-1)]))}
+$('navigate').onclick=()=>buildRoute().catch(e=>$('navStatus').textContent=e.message);
+function updateNavigation(){if(!routeSteps.length||!location)return;let best=Infinity,bestIdx=stepIndex;for(let i=Math.max(0,stepIndex-1);i<Math.min(routeSteps.length,stepIndex+5);i++){const p=routeSteps[i].maneuver.location;const d=map.distance([location.lat,location.lng],[p[1],p[0]]);if(d<best){best=d;bestIdx=i}}if(bestIdx>stepIndex&&best<70)stepIndex=bestIdx;const s=routeSteps[stepIndex],p=s.maneuver.location,d=map.distance([location.lat,location.lng],[p[1],p[0]]);$('navStatus').textContent=`${Math.round(d)} 米後：${speakInstruction(s)}`;if(stepIndex!==lastSpokenStep&&d<350){lastSpokenStep=stepIndex;say(`${Math.round(d/10)*10} 米後，${speakInstruction(s)}`)}if(s.maneuver.type==='arrive'&&d<35){$('navStatus').textContent='已到達目的地';routeSteps=[];say('已到達目的地')}}
+// Local-only incident reports
+function getReports(){try{return JSON.parse(localStorage.getItem('dsa_incidents')||'[]')}catch{return []}}
+function renderReports(){const list=getReports();$('reports').textContent=list.length?list.map((r,i)=>`${i+1}. ${r.type} · ${new Date(r.time).toLocaleString('zh-HK')} · ${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}`).join('\n'):'暫無記錄';$('reports').style.whiteSpace='pre-line';incidentMarkers.forEach(m=>m.remove());incidentMarkers=[];if(map)list.forEach(r=>incidentMarkers.push(L.marker([r.lat,r.lng]).addTo(map).bindPopup(r.type+'（本機記錄）')))}
+$('report').onclick=()=>{if(!location){$('reports').textContent='未取得 GPS，暫時不能記錄位置';return}const list=getReports();list.unshift({type:$('incidentType').value,lat:location.lat,lng:location.lng,time:Date.now()});try{localStorage.setItem('dsa_incidents',JSON.stringify(list.slice(0,100)));renderReports();say('已記錄路況')}catch(e){$('reports').textContent='儲存失敗：'+e.message}};
+$('clearReports').onclick=()=>{if(confirm('確定清除本機所有路況記錄？')){localStorage.removeItem('dsa_incidents');renderReports()}};renderReports();
+window.addEventListener('pagehide',()=>{if(watchId!==null)navigator.geolocation.clearWatch(watchId);stopCamera(false)});
+</script></body></html>
