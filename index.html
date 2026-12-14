@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>防瞌睡助理：眼部校準</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--bg:#0f1c2e;--panel:#1a2b44;--text:#eef3fa;--mute:#a9bbd3;--amber:#ffb52e;--ok:#5fd3a0}
 *{box-sizing:border-box}
@@ -22,11 +23,19 @@ button:disabled{opacity:.4}
 #mon{background:var(--ok)}
 body.warn{background:#6b4a00}
 body.danger{background:#8b1218}
+#map{height:52vh;border-radius:12px;isolation:isolate}
+#q{width:100%;padding:12px;margin-top:8px;border:0;border-radius:10px;font-size:17px}
+#turn{font-size:1.25rem;font-weight:600;min-height:2em}
+.cam.mini{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:8px;width:76px;z-index:2000;border:2px solid var(--ok)}
 </style>
 </head>
 <body>
 <main>
-<h1>眼部校準</h1>
+<div id="turn" role="status">輸入目的地開始導航</div>
+<div id="map"></div>
+<input id="q" placeholder="目的地（例如：沙田新城市廣場）" enterkeyhint="search">
+<button id="go">開始導航</button>
+<h1>眼部監測</h1>
 <p>請泊好車先做。手機放喺平時揸車嘅位置，光線要夠，面向鏡頭。</p>
 <div class="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
 <p id="msg" aria-live="polite">撳「開啟鏡頭」開始。</p>
@@ -37,6 +46,7 @@ body.danger{background:#8b1218}
 <p>眼睛開合度：<b id="pct">未校準</b></p>
 <div class="bar"><i id="fill"></i></div>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script type="module">
 const CDN="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODEL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -120,6 +130,60 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
+// ---- 地圖導航 ----
+const map=L.map("map").setView([22.32,114.17],12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(map);
+let here=null,me=null,line=null,steps=[],idx=0,dest=null,near=false,closest=1e9,routedAt=0;
+const turnText=t=>{const m=t.maneuver,dir={left:"左轉",right:"右轉","slight left":"靠左","slight right":"靠右","sharp left":"急左轉","sharp right":"急右轉",uturn:"掉頭",straight:"直行"}[m.modifier]||"直行";
+  const what=m.type==="arrive"?"到達目的地":/roundabout|rotary/.test(m.type)?"入迴旋處，第"+(m.exit||1)+"個出口":dir;
+  return what+(t.name?"（"+t.name+"）":"")};
+const speakNav=t=>{if(!level)say(t)};
+async function route(){
+  routedAt=Date.now();
+  const r=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${here.lng},${here.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true`)).json();
+  if(r.code!=="Ok")throw new Error("搵唔到路線");
+  const best=r.routes[0];
+  line?.remove();line=L.geoJSON(best.geometry,{style:{color:"#1668ff",weight:7}}).addTo(map);
+  line.pts=best.geometry.coordinates.map(p=>L.latLng(p[1],p[0]));
+  steps=best.legs[0].steps;idx=Math.min(1,steps.length-1);near=false;closest=1e9;
+  speakNav(`全程${(best.distance/1000).toFixed(1)}公里，大約${Math.ceil(best.duration/60)}分鐘。`);
+}
+function offBy(){
+  const z=map.getZoom(),p=map.project(here,z),pts=line.pts.map(x=>map.project(x,z));
+  let d=1e9;for(let i=1;i<pts.length;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(p,pts[i-1],pts[i]));
+  return d*40075016*Math.cos(here.lat*Math.PI/180)/(256*2**z);
+}
+function guide(){
+  if(!steps.length)return;
+  const t=steps[idx],p=t.maneuver.location,d=here.distanceTo([p[1],p[0]]);
+  $("turn").textContent=`${Math.round(d)} 米後 ${turnText(t)}`;
+  if(!near&&d<250){near=true;speakNav(`前面${Math.round(d/10)*10}米，${turnText(t)}`)}
+  closest=Math.min(closest,d);
+  if(closest<50&&(d<20||d>closest+20)){
+    if(idx<steps.length-1){idx++;near=false;closest=1e9}
+    else{steps=[];$("turn").textContent="已到達目的地";speakNav("已到達目的地")}
+  }else if(Date.now()-routedAt>20000&&offBy()>80)route().catch(()=>{});
+}
+navigator.geolocation.watchPosition(g=>{
+  const first=!here;here=L.latLng(g.coords.latitude,g.coords.longitude);
+  me=me?me.setLatLng(here):L.circleMarker(here,{radius:9,color:"#fff",fillColor:"#1668ff",fillOpacity:1}).addTo(map);
+  if(first||steps.length)map.setView(here,first?16:map.getZoom());
+  guide();
+},()=>{$("turn").textContent="攞唔到位置，請允許定位權限"},{enableHighAccuracy:true});
+$("go").onclick=async()=>{
+  const q=$("q").value.trim();
+  if(!q)return;
+  if(!here){$("turn").textContent="等緊 GPS 定位，請稍後再撳";return}
+  $("turn").textContent="搵緊路線…";$("q").blur();say("搵緊路線");keepAwake();
+  try{
+    const f=await (await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-HK&viewbox="+[here.lng-.5,here.lat+.5,here.lng+.5,here.lat-.5]+"&q="+encodeURIComponent(q))).json();
+    if(!f[0])throw new Error("搵唔到地點，試下打完整名或者英文");
+    dest={lat:+f[0].lat,lng:+f[0].lon};
+    await route();guide();
+  }catch(e){$("turn").textContent=e.message}
+};
+document.querySelector(".cam").onclick=e=>e.currentTarget.classList.toggle("mini");
+
 $("start").onclick=async()=>{
   $("start").disabled=true;
   audio=new AudioContext();
@@ -171,6 +235,7 @@ $("mon").onclick=()=>{
   $("cal").disabled=monitoring;
   halfAt=shutAt=lostAt=okAt=0;smooth=1;frameAt=performance.now();
   show(0,monitoring?"監測緊：清醒":"未監測");
+  document.querySelector(".cam").classList.toggle("mini",monitoring);
   if(monitoring){audio.resume();siren(1,700);say("開始監測，一路順風。");keepAwake()}
   else{speechSynthesis?.cancel();lock?.release()}
 };
