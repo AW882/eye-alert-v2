@@ -27,12 +27,18 @@ body.danger{background:#8b1218}
 #q{width:100%;padding:12px;margin-top:8px;border:0;border-radius:10px;font-size:17px}
 #turn{font-size:1.25rem;font-weight:600;min-height:2em}
 .cam.mini{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:8px;width:76px;z-index:2000;border:2px solid var(--ok)}
+body.drive #map{height:66vh}
+body.drive #turn{background:#1668ff;color:#fff;border-radius:12px;padding:10px 90px 10px 14px;font-size:1.5rem}
+#hud{display:flex;justify-content:space-between;font-size:1.3rem;font-weight:700;padding:8px 2px}
+#rep{background:#ff7a45}
 </style>
 </head>
 <body>
 <main>
 <div id="turn" role="status">輸入目的地開始導航</div>
 <div id="map"></div>
+<div id="hud"><span id="spd">– km/h</span><span id="left">– km</span><span id="eta">到達 --:--</span></div>
+<button id="rep">⚠️ 記低前面路況位置</button>
 <input id="q" placeholder="目的地（例如：沙田新城市廣場）" enterkeyhint="search">
 <button id="go">開始導航</button>
 <h1>眼部監測</h1>
@@ -140,24 +146,49 @@ const turnText=t=>{const m=t.maneuver,dir={left:"左轉",right:"右轉","slight 
 const speakNav=t=>{if(!level)say(t)};
 async function route(){
   routedAt=Date.now();
-  const r=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${here.lng},${here.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true`)).json();
+  const r=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${here.lng},${here.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`)).json();
   if(r.code!=="Ok")throw new Error("搵唔到路線");
+  drawRoute(r.routes,0);
   const best=r.routes[0];
+  speakNav(`全程${(best.distance/1000).toFixed(1)}公里，大約${Math.ceil(best.duration/60)}分鐘。`);
+}
+let alts=[];
+function drawRoute(routes,pick){
+  alts.forEach(a=>a.remove());
+  alts=routes.map((x,i)=>i===pick?null:L.geoJSON(x.geometry,{style:{color:"#778",weight:8,opacity:.7}}).addTo(map).on("click",()=>{drawRoute(routes,i);say("已轉用另一條路線")})).filter(Boolean);
+  const best=routes[pick];
   line?.remove();line=L.geoJSON(best.geometry,{style:{color:"#1668ff",weight:7}}).addTo(map);
   line.pts=best.geometry.coordinates.map(p=>L.latLng(p[1],p[0]));
   steps=best.legs[0].steps;idx=Math.min(1,steps.length-1);near=false;closest=1e9;
-  speakNav(`全程${(best.distance/1000).toFixed(1)}公里，大約${Math.ceil(best.duration/60)}分鐘。`);
+  document.body.classList.add("drive");scrollTo(0,0);map.invalidateSize();
 }
+let reports=[];try{reports=JSON.parse(localStorage.getItem("reports"))||[]}catch{}
+reports=reports.filter(r=>Date.now()-r.t<7200000);
+const mark=r=>L.marker([r.lat,r.lng],{icon:L.divIcon({html:"⚠️",className:"",iconSize:[24,24]})}).addTo(map);
+reports.forEach(mark);
+$("rep").onclick=()=>{
+  if(!here)return;
+  const r={lat:here.lat,lng:here.lng,t:Date.now(),told:true};reports.push(r);mark(r);
+  try{localStorage.setItem("reports",JSON.stringify(reports))}catch{}
+  say("已記低");
+};
 function offBy(){
   const z=map.getZoom(),p=map.project(here,z),pts=line.pts.map(x=>map.project(x,z));
   let d=1e9;for(let i=1;i<pts.length;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(p,pts[i-1],pts[i]));
   return d*40075016*Math.cos(here.lat*Math.PI/180)/(256*2**z);
 }
 function guide(){
+  for(const r of reports){const x=here.distanceTo([r.lat,r.lng]);
+    if(x>500)r.told=false;else if(x<200&&!r.told){r.told=true;speakNav("前面有你記低嘅路況，小心")}}
   if(!steps.length)return;
   const t=steps[idx],p=t.maneuver.location,d=here.distanceTo([p[1],p[0]]);
   $("turn").textContent=`${Math.round(d)} 米後 ${turnText(t)}`;
   if(!near&&d<250){near=true;speakNav(`前面${Math.round(d/10)*10}米，${turnText(t)}`)}
+  const rest=steps.slice(idx),m=d+rest.reduce((a,x)=>a+x.distance,0),sec=d/10+rest.reduce((a,x)=>a+x.duration,0);
+  $("left").textContent=(m/1000).toFixed(1)+" km";
+  $("eta").textContent="到達 "+new Date(Date.now()+sec*1000).toLocaleTimeString("zh-HK",{hour:"2-digit",minute:"2-digit",hour12:false});
+  const arrow={left:"⬅️",right:"➡️","slight left":"↖️","slight right":"↗️","sharp left":"⬅️","sharp right":"➡️",uturn:"↩️"}[t.maneuver.modifier]||"⬆️";
+  $("turn").textContent=arrow+" "+$("turn").textContent;
   closest=Math.min(closest,d);
   if(closest<50&&(d<20||d>closest+20)){
     if(idx<steps.length-1){idx++;near=false;closest=1e9}
@@ -168,6 +199,7 @@ navigator.geolocation.watchPosition(g=>{
   const first=!here;here=L.latLng(g.coords.latitude,g.coords.longitude);
   me=me?me.setLatLng(here):L.circleMarker(here,{radius:9,color:"#fff",fillColor:"#1668ff",fillOpacity:1}).addTo(map);
   if(first||steps.length)map.setView(here,first?16:map.getZoom());
+  const v=g.coords.speed;$("spd").textContent=v>=0&&v!==null?Math.round(v*3.6)+" km/h":"– km/h";
   guide();
 },()=>{$("turn").textContent="攞唔到位置，請允許定位權限"},{enableHighAccuracy:true});
 $("go").onclick=async()=>{
